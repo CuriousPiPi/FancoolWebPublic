@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN" data-fan-game="production">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta id="themeColor" name="theme-color" content="#f9fafb">
+  <title>转风扇挑战 · FanCool</title>
+  <script>
+    window.__FC_MULTI_LANG_ENABLED = {{ multi_lang_enabled | tojson }};
+    window.__FAN_GAME_DEBUG = {{ fan_game_debug | tojson }};
+    window.__FAN_GAME_DEBUG_LOG_UPLOAD = {{ config.FAN_GAME_DEBUG_LOG_UPLOAD | tojson }};
+    window.__FAN_GAME_WORKER_URL = {{ fan_game_worker_url | tojson }};
+    window.__FAN_GAME_ENGINE = {{ fan_game_engine | tojson }};
+  </script>
+  <script>
+    (() => {
+      let theme;
+      try {
+        theme = window.localStorage.getItem("theme");
+      } catch (error) {
+        console.warn("无法读取主题偏好，将使用系统主题。", error);
+      }
+      if (theme !== "light" && theme !== "dark") {
+        theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fan-game.css', v=32) }}">
+
+</head>
+<body>
+  <main class="page">
+    <div class="topline">
+      <div class="brand"><a class="brand-mark" href="/" aria-label="返回主页"></a><span class="brand-wide" data-i18n="site.name">风扇库</span><span class="brand-narrow" data-i18n="game.title">转风扇挑战</span></div>
+      <div class="topline-actions">
+        <a class="theme-toggle home-link" href="/" data-i18n="site.home">返回主页</a>
+        <button class="theme-toggle" id="soundToggle" type="button" aria-pressed="false">音效：开启</button>
+        <button class="theme-toggle" id="themeToggle" type="button">切换主题</button>
+      </div>
+    </div>
+
+    <div class="readout-actions">
+      <details class="status-panel" id="statusPanel">
+        <summary><span><span data-i18n="game.status">状态与耐久</span> <span aria-hidden="true">⌃</span></span><span class="status-overview" id="statusOverview"></span></summary>
+        <div class="status-content" id="statusContent">
+          <div class="status-content-head"><strong data-i18n="game.status">状态与耐久</strong><button id="statusClose" class="theme-toggle" type="button" data-i18n="game.close">关闭</button></div>
+          <div class="condition-grid" id="conditionGrid"></div>
+        </div>
+      </details>
+      <p class="status-hint" id="statusHint" hidden data-i18n="game.hint">点击这里查看耐久，快速更换叶轮和装备。</p>
+      <div class="challenge-controls" id="challengeControls">
+        <div class="challenge-mode-picker" id="challengeModePicker">
+          <button id="challengeMode" class="challenge-mode-trigger" type="button" aria-label="游戏模式：常规模式"
+            aria-haspopup="menu" aria-expanded="false" aria-controls="challengeModeMenu">
+            <span id="challengeModeLabel">常规模式</span><span class="challenge-mode-caret" aria-hidden="true"></span>
+          </button>
+          <div class="challenge-mode-menu" id="challengeModeMenu" role="menu" aria-label="游戏模式" hidden>
+            <button id="challengeModeOptionNormal" class="challenge-mode-option" type="button" role="menuitemradio"
+              aria-checked="true" data-mode="normal">常规模式</button>
+            <button id="challengeModeOptionAirflow" class="challenge-mode-option" type="button" role="menuitemradio"
+              aria-checked="false" data-mode="airflow">30秒风量挑战</button>
+            <button id="challengeModeOptionStop" class="challenge-mode-option" type="button" role="menuitemradio"
+              aria-checked="false" data-mode="stop">速停风扇挑战</button>
+          </div>
+        </div>
+        <span class="challenge-action-slot"><button id="challengeToggle" type="button" hidden>开始</button></span>
+      </div>
+      <button class="workshop-open" id="workshopOpen" type="button"><span data-i18n="game.workshop">风扇工坊</span><span class="workshop-balance"><span id="workshopBalance">0</span> ft³</span></button>
+    </div>
+
+    <header class="intro">
+      <h1 data-i18n="game.title">转风扇挑战</h1>
+      <p data-i18n="game.description">以常见 120 mm 电脑风扇为参考。亲手拨动扇叶，感受转速、惯性与摩擦的变化。</p>
+    </header>
+
+    <section class="console" aria-label="风扇拨动试玩">
+      <div class="visual-panel">
+        <div class="panel-heading"><span data-i18n="game.fanSpec">120 × 120 mm · 7叶</span><span data-i18n="game.bladeShape">前掠叶型 / 逆时针</span></div>
+        <div class="fan-viewport">
+          <aside class="finger-side-view" id="fingerSideView" hidden aria-label="手指竖直运动侧视图">
+            <strong>手指侧视 · Z↓</strong>
+            <div class="finger-side-legend"><span>指身</span><span>指腹</span></div>
+            <svg viewBox="0 0 120 300" role="img" aria-label="已提交物理状态中的指身、指腹和未压缩指腹轮廓">
+              <g id="fingerSideGeometry" visibility="hidden">
+                <rect id="fingerSideBlade" class="finger-side-blade" x="0" width="120"></rect>
+                <text id="fingerSideBladeLabel" x="2">叶层</text>
+                <path id="fingerSideFrame" class="finger-side-frame"></path>
+                <text id="fingerSideFrameLabel" x="2">框顶</text>
+                <rect id="fingerSideRest" class="finger-side-rest"></rect>
+                <rect id="fingerSideShaft" class="finger-side-shaft"></rect>
+                <rect id="fingerSidePad" class="finger-side-pad"></rect>
+              </g>
+            </svg>
+            <output id="fingerSideStats">等待物理状态</output>
+            <small>虚线：未压缩指腹<br>横线仅作高度参考</small>
+          </aside>
+        <div class="fan-stage">
+          <canvas id="fan" aria-label="可交互风扇，可顺逆时针绕中心划动，按住叶片可挡停"></canvas>
+          <div class="challenge-temperature" id="challengeTemperature" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V5a3 3 0 0 0-6 0v9.8a5 5 0 1 0 6 0Z"/><path d="M11 10v7"/><circle cx="11" cy="18" r="1"/></svg>
+            <span class="challenge-temperature-value" id="challengeTemperatureValue"></span>
+          </div>
+          <div class="challenge-countdown" id="challengeCountdown" role="timer" hidden></div>
+          <section class="challenge-result" id="challengeResult" aria-label="挑战结算" aria-live="polite" hidden>
+            <div class="challenge-result-card">
+              <strong id="challengeResultTitle"></strong>
+              <div id="challengeResultScoreLabel"></div>
+              <div class="challenge-result-score"><span id="challengeResultScore"></span> <small id="challengeResultUnit"></small></div>
+              <div class="challenge-result-reward" id="challengeResultReward" hidden></div>
+              <div class="challenge-result-details" id="challengeResultDetails"></div>
+              <div class="challenge-result-records">
+                <div id="challengeResultPersonal"></div>
+                <div id="challengeResultServer"></div>
+              </div>
+              <div class="challenge-result-actions">
+                <button id="challengeResultClose" type="button">继续</button>
+                <button id="challengeResultViewRecords" type="button">查看服务器最佳记录</button>
+              </div>
+            </div>
+          </section>
+        </div>
+        </div>
+      </div>
+
+      <div class="readout-panel">
+        <div class="readout-top">
+          <span class="live-indicator" id="liveIndicator">待机</span>
+        </div>
+
+        <div>
+          <div class="rpm-heading"><div class="rpm-value" id="rpmValue"><div class="rpm-label">实时转速</div><div class="rpm-number"><span id="rpm">0</span><small>RPM</small></div></div><div id="challengeDesktop"></div></div>
+          <div class="speed-track" role="progressbar" aria-label="转速" aria-valuemin="-300" aria-valuemax="3000" aria-valuenow="0" id="speedProgress">
+            <span class="speed-zero" aria-hidden="true"></span><span id="speedFill"></span>
+          </div>
+          <div class="scale"><span>−300 RPM</span><span class="scale-zero">0</span><span>3000 RPM</span></div>
+        </div>
+
+        <div class="divider"></div>
+        <div class="metric-row" id="normalMetrics">
+          <div>
+            <div class="turn-label" data-i18n="game.airflow">实时风量</div>
+            <div class="turn-value"><span id="cfmNow">0.0</span><small>CFM</small></div>
+          </div>
+          <div>
+            <div class="turn-label" data-i18n="game.turns">累计圈数</div>
+            <div class="turn-value"><span id="turns">0.00</span><small>圈</small></div>
+          </div>
+          <div>
+            <div class="turn-label" data-i18n="game.todayBest">今日最高</div>
+            <div class="turn-value"><span id="todayMaxRpm">0</span><small>RPM</small></div>
+          </div>
+          <div>
+            <div class="turn-label" data-i18n="game.best">历史最高</div>
+            <div class="turn-value"><span id="bestRpm">0</span><small>RPM</small></div>
+          </div>
+        </div>
+
+        <div class="metric-row" id="challengeMetrics" hidden>
+          <div><div class="turn-label" id="challengeLabel1"></div><div class="turn-value"><span id="challengeValue1">—</span><small id="challengeUnit1"></small></div></div>
+          <div><div class="turn-label" id="challengeLabel2"></div><div class="turn-value"><span id="challengeValue2">—</span><small id="challengeUnit2"></small></div></div>
+          <div><div class="turn-label" id="challengeLabel3"></div><div class="turn-value"><span id="challengeValue3">—</span><small id="challengeUnit3"></small></div></div>
+          <div id="challengeMetric4"><div class="turn-label" id="challengeLabel4"></div><div class="turn-value"><span id="challengeValue4">—</span><small id="challengeUnit4"></small></div></div>
+        </div>
+        <div class="status-dock" id="statusDock" aria-label="状态与耐久"></div>
+        <p class="message" id="v2FingerStatus" aria-live="polite" hidden></p>
+        <p class="message" id="message" aria-live="polite">正在读取服务器存档…</p>
+      </div>
+    </section>
+    <dialog id="challengeHelp" class="challenge-help"><h2 id="challengeHelpTitle"></h2><p id="challengeHelpText"></p><form method="dialog"><button class="theme-toggle">知道了</button></form></dialog>
+
+    <section class="workshop" id="workshop" aria-label="风扇工坊">
+      <div class="workshop-head">
+        <button class="workshop-close" id="workshopClose" type="button" aria-label="返回风扇">← 返回</button>
+        <h2 data-i18n="game.workshop">风扇工坊</h2>
+        <div class="balance" title="CFM 是每分钟立方英尺；余额按累计风量以 ft³ 计"><span id="balanceValue">0</span><small>ft³</small></div>
+      </div>
+      <div class="stat-strip">
+        <span><span data-i18n="game.todayAirflow">今日风量</span> <b id="todayAirflow">0</b> ft³</span>
+        <span><span data-i18n="game.totalAirflow">累计风量</span> <b id="totalAirflow">0</b> ft³</span>
+        <span><span data-i18n="game.todayPeakAirflow">今日最大瞬时风量</span> <b id="todayMaxAirflow">0.0</b> CFM</span>
+        <span><span data-i18n="game.bestAirflow">历史最大瞬时风量</span> <b id="bestAirflow">0.0</b> CFM</span>
+      </div>
+      <section class="server-records" id="v2ServerRecords" data-workshop-default-open="true" aria-label="服务器记录" tabindex="-1">
+        <h3>服务器记录</h3>
+        <div class="server-records-grid">
+          <div><span>今日最高转速</span><strong><span id="serverTodayRpm">—</span> <small>RPM</small></strong></div>
+          <div><span>本周最高转速</span><strong><span id="serverWeekRpm">—</span> <small>RPM</small></strong></div>
+          <div><span data-i18n="game.todayPeakAirflow">今日最大瞬时风量</span><strong><span id="serverTodayAirflow">—</span> <small>CFM</small></strong></div>
+          <div><span data-i18n="game.weekPeakAirflow">本周最大瞬时风量</span><strong><span id="serverWeekAirflow">—</span> <small>CFM</small></strong></div>
+          <div><span>今日最多圈数</span><strong><span id="serverTodayTurns">—</span> <small>圈</small></strong></div>
+          <div><span>本周最多圈数</span><strong><span id="serverWeekTurns">—</span> <small>圈</small></strong></div>
+        </div>
+        <h4>30秒风量挑战</h4>
+        <div class="server-records-grid">
+          <div><span>今日最高风量</span><strong><span id="serverTodayChallengeAirflow">—</span> <small>ft³</small><small id="serverTodayChallengeAirflowMaterial"></small></strong></div>
+          <div><span>本周最高风量</span><strong><span id="serverWeekChallengeAirflow">—</span> <small>ft³</small><small id="serverWeekChallengeAirflowMaterial"></small></strong></div>
+        </div>
+        <h4>速停风扇挑战</h4>
+        <div class="server-records-grid">
+          <div><span>今日最快</span><strong><span id="serverTodayChallengeStop">—</span> <small>秒</small><small id="serverTodayChallengeStopMaterial"></small></strong></div>
+          <div><span>本周最快</span><strong><span id="serverWeekChallengeStop">—</span> <small>秒</small><small id="serverWeekChallengeStopMaterial"></small></strong></div>
+        </div>
+        <p>正转最高转速及最大瞬时风量；圈数按玩家累计。上海时间，每周一重置。</p>
+      </section>
+      <p class="shop-status" id="shopStatus" role="status">正转时按风量积累 ft³（3000 RPM 基准 100 CFM，超出部分不计收益）。</p>
+      <div id="shopSections"></div>
+      <p class="footnote" data-i18n="game.modelNote">模型仅用于交互手感，不代表真实硬件测量。</p>
+      <p class="sync-status" id="gameSyncStatus" role="status">进度绑定此浏览器的 cookie；清除 cookie 后将无法找回。未同步收益不可消费。</p>
+
+    </section>
+  </main>
+
+  <section class="game-pause-overlay" id="gamePauseOverlay" role="alertdialog" aria-modal="true" aria-labelledby="gamePauseTitle" tabindex="-1" hidden>
+    <div class="game-pause-card">
+      <h2 id="gamePauseTitle">游戏已暂停</h2>
+      <div id="gamePauseConnection" hidden>
+        <p id="gamePauseConnectionMessage" role="status"></p>
+        <button id="gameRetry" type="button" hidden>重新连接</button>
+      </div>
+      <div id="gamePausePhysics" hidden>
+        <p id="gamePausePhysicsMessage" role="status"></p>
+        <button id="v2Retry" type="button" hidden>恢复游戏</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="{{ asset_url('fanChallenge.js') }}" defer></script>
+
+</body>
+</html>
